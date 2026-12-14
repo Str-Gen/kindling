@@ -1,0 +1,16 @@
+[workspace]
+authors = ["Laurens D'hooge <20303842+Str-Gen@users.noreply.github.com>"]
+channels = ['https://conda.modular.com/max', 'conda-forge']
+name = "kindling"
+platforms = ['linux-64']
+version = "0.1.0"
+
+[tasks]
+test = "mojo run -I src tests/test_kindling.mojo"
+example = "mojo run -I src examples/stream.mojo"
+suite = "mojo run -I src examples/suite.mojo"
+package = "mojo precompile src/kindling -o kindling.mojoc"
+fmt = "mojo format src examples tests"
+
+[dependencies]
+mojo = ">=1.2.0,<2"
