@@ -146,7 +146,7 @@ struct Table(Copyable, Movable):
         var width = 0
         for group in columns:
             group._validate()
-            if group.count > Int.MAX - width:
+            if group.count > Int.max - width:
                 raise Error("Feature count overflow")
             width += group.count
         self._width = width
@@ -169,7 +169,7 @@ struct Table(Copyable, Movable):
         """
         comptime assert dtype == .float32 or dtype == .float64
         var rows, tail = divmod(len(dst), self._width)
-        if tail or start < 0 or start > Int.MAX // self._width - rows:
+        if tail or start < 0 or start > Int.max // self._width - rows:
             raise Error("Expected whole rows within the addressable range")
         for r in range(rows):
             var row = (start + r) // self._repeat

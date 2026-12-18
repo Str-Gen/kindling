@@ -10,7 +10,8 @@ test = "mojo run -I src tests/test_kindling.mojo"
 example = "mojo run -I src examples/stream.mojo"
 suite = "mojo run -I src examples/suite.mojo"
 package = "mojo precompile src/kindling -o kindling.mojoc"
+test-package = { cmd = "mojo run -I . tests/test_kindling.mojo", depends-on = ["package"] }
 fmt = "mojo format src examples tests"
 
 [dependencies]
-mojo = ">=1.2.0,<2"
+mojo = "==1.3.0"

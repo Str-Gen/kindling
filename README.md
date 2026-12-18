@@ -13,9 +13,10 @@ pixi run --locked test
 pixi run --locked example
 pixi run --locked suite
 pixi run --locked package
+pixi run --locked test-package
 ```
 
-The lockfile targets Linux x86-64 and Mojo 1.2.0. Add `-I path/to/kindling/src`
+The lockfile targets Linux x86-64 and Mojo 1.3.0. Add `-I path/to/kindling/src`
 to a consumer's build, or use the directory containing the precompiled
 `kindling.mojoc` from the same toolchain.
 
