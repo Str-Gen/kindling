@@ -122,13 +122,101 @@ seconds and bulk seconds. One warm-up is excluded.
 On a Ryzen 9 5950X using Mojo 1.3.0 and four UInt64 SIMD lanes, 2,097,152
 `iid` values gave the following medians in ms over seven trials. Parentheses
 give the sample standard deviation. Measurements include generation only.
+The optimized scalar path makes the independent mode a compile-time
+constant before sampling. Run the compiled worker pinned to one CPU with
+`taskset -c 14 build/grid-bench` after
+`pixi run --locked mojo build -O3 -I src examples/grid_bench.mojo -o build/grid-bench`
+in a checkout with a build directory.
 
 | Precision | Missing | Scalar ms | Bulk ms | Speedup |
 |---|---:|---:|---:|---:|
-| FP32 | 0% | 8.622 (0.042) | 2.036 (0.012) | 4.23× |
-| FP64 | 0% | 9.960 (0.030) | 2.136 (0.017) | 4.66× |
-| FP32 | 10% | 12.669 (0.018) | 4.929 (0.038) | 2.57× |
-| FP64 | 10% | 13.452 (0.062) | 4.774 (0.014) | 2.82× |
+| FP32 | 0% | 3.273 (0.023) | 2.099 (0.015) | 1.56× |
+| FP64 | 0% | 3.114 (0.025) | 2.209 (0.016) | 1.41× |
+| FP32 | 10% | 8.134 (0.049) | 5.025 (0.009) | 1.62× |
+| FP64 | 10% | 8.167 (0.023) | 4.931 (0.016) | 1.66× |
 
 The bulk path uses native-width unsigned counter arithmetic for `iid`.
 The other historical patterns retain their scalar definitions.
+
+### Optional parallel and GPU fills
+
+The `gpu` Pixi environment adds MAX 26.8.0. The optional `kindling_max`
+module supports joined CPU tasks and direct generation on general-purpose
+GPU cores. Both functions accept flat offsets and fill the caller’s existing
+storage, including partial rows. They use the historical `Sampler` streams.
+The general `Table` API stays CPU-only.
+
+```mojo
+from kindling import Sampler
+from kindling_max import fill_parallel, fill_device
+from max.gpu.host import DeviceContext
+
+def main() raises:
+    var stream = Sampler.create(32, 20260915, 10, "iid")
+    var host = List(length=131072, fill=Float32(0))
+    fill_parallel(stream, Span(host), 4, offset=19)
+    var ctx = DeviceContext()
+    var device = ctx.enqueue_create_buffer[.float32](len(host))
+    fill_device(stream, device, ctx, offset=19)
+```
+
+`fill_parallel` accepts 1–256 workers and keeps small calls serial. For
+`fill_device`, use a context on the buffer’s GPU. Complete any allocation
+and previous access on other streams first. Both operations join before
+returning. Integer counters use wrapping UInt64 arithmetic. The held-out
+stream centers the 53-bit draw as an integer before converting to FP32 and
+scaling by an exact power of two. FP32 generation requires no FP64 arithmetic.
+For a custom fused kernel, pass `stream.grid()` by value and call
+`grid.sample[.float32](index)` on a nonnegative flat index. The snapshot
+has no references to the original sampler.
+
+```sh
+pixi run --locked -e gpu test-parallel
+pixi run --locked -e gpu test-gpu
+pixi run --locked -e gpu test-max-package
+pixi run --locked -e gpu bench-gpu 8388608 16 0
+```
+
+The benchmark takes element count, worker limit and device ordinal. It
+alternates CPU generation plus pinned upload with generation directly into
+device memory. The latter uses a calibrated group of synchronized calls.
+Every trial downloads and checks both buffers bit for bit outside the timer.
+Lines contain precision, pattern, missing percentage, trial, workers, elements,
+device repeats and seconds per host fill, upload and device fill. One warmup
+is excluded. The tests cover all eight patterns, guard cells, non-row splits,
+empty spans, overflow and offsets above 2³².
+
+On the Ryzen 5950X and RTX 5090 with 16 host workers, 8,388,608 elements
+gave the following microseconds per fill over seven trials. Each cell gives
+the median and sample standard deviation. Buffers were already allocated.
+This measures synthetic input preparation. It excludes consumer computation
+and says nothing about uploading data obtained outside the generator.
+
+| Pattern | Type | Missing | CPU plus upload µs | Direct GPU µs |
+|---|---|---:|---:|---:|
+| iid | float32 | 0% | 2576.92 (64.59) | 36.77 (3.83) |
+| iid | float64 | 0% | 4453.76 (402.45) | 44.39 (5.03) |
+| iid | float32 | 10% | 3800.71 (67.91) | 36.83 (2.20) |
+| iid | float64 | 10% | 5130.40 (146.90) | 44.29 (1.94) |
+| repeated | float32 | 10% | 6570.12 (1071.26) | 46.33 (2.42) |
+| repeated | float64 | 10% | 8818.23 (301.01) | 48.14 (0.18) |
+| heldout | float32 | 10% | 5908.78 (376.12) | 37.88 (2.17) |
+| heldout | float64 | 10% | 5580.54 (743.69) | 45.60 (2.65) |
+| correlated | float32 | 10% | 8159.67 (255.07) | 46.91 (2.50) |
+| correlated | float64 | 10% | 9602.32 (62.97) | 47.06 (0.77) |
+
+FP64 tests and benchmarks are conditional on the compiler target reporting
+FP64 support. An explicit unsupported request raises an error. The GPU
+adapter uses fixed-width kernel arguments and derives the workgroup size
+from the compiled warp size. For portability checks without device execution,
+compile the CPU tests with `--target-triple=aarch64-unknown-linux-gnu` or
+`--target-triple=arm64-apple-darwin` and the GPU tests with an installed
+accelerator backend.
+
+```sh
+mkdir -p build
+pixi run --locked mojo build --emit object -I src --target-accelerator=none \
+    --target-triple=aarch64-unknown-linux-gnu tests/test_kindling.mojo -o build/arm.o
+pixi run --locked -e gpu mojo build --emit object -I src --target-accelerator=gfx942 \
+    tests/test_gpu.mojo -o build/gpu.o
+```

@@ -180,5 +180,38 @@ def test_grid_fill() raises:
         sampler.fill(Span(dst), offset=Int.max - 29)
 
 
+def digest[dtype: DType](pattern: String) raises -> UInt64:
+    comptime bits = DType.uint32 if dtype == .float32 else DType.uint64
+    var acc = UInt64(0xCBF29CE484222325)
+    for missing in [0, 1, 50, 100]:
+        var sampler = Sampler.create(13, 0xFFFFFFFF, missing, pattern)
+        for start in [0, (1 << 32) - 3, Int.max - 4095]:
+            for i in range(4096):
+                var value = sampler.sample[dtype](start + i)
+                acc = (acc ^ UInt64(bitcast[bits](value))) * 0x100000001B3
+    return acc
+
+
+def test_stream_fingerprints() raises:
+    # Historical scalar outputs for eight streams, both types, four
+    # missing percentages and three disjoint 4096-element intervals.
+    assert_equal(digest[.float32]("legacy"), UInt64(14086593809019380517))
+    assert_equal(digest[.float64]("legacy"), UInt64(14434052905899205413))
+    assert_equal(digest[.float32]("coherent"), UInt64(1223564580273955621))
+    assert_equal(digest[.float64]("coherent"), UInt64(13173282504747066149))
+    assert_equal(digest[.float32]("divergent"), UInt64(2098207536016737061))
+    assert_equal(digest[.float64]("divergent"), UInt64(12286596745689899813))
+    assert_equal(digest[.float32]("xorshift-v1"), UInt64(2098207536016737061))
+    assert_equal(digest[.float64]("xorshift-v1"), UInt64(12286596745689899813))
+    assert_equal(digest[.float32]("iid"), UInt64(5035905116679430949))
+    assert_equal(digest[.float64]("iid"), UInt64(16133792329324634917))
+    assert_equal(digest[.float32]("correlated"), UInt64(15469417439937585957))
+    assert_equal(digest[.float64]("correlated"), UInt64(5625962012808913701))
+    assert_equal(digest[.float32]("repeated"), UInt64(5333218273597506341))
+    assert_equal(digest[.float64]("repeated"), UInt64(6721018419469165349))
+    assert_equal(digest[.float32]("heldout"), UInt64(17614162706053837881))
+    assert_equal(digest[.float64]("heldout"), UInt64(6456554483220554533))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
