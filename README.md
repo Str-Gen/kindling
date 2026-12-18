@@ -101,3 +101,34 @@ row-major element. Here missingness uses integer percentages, whereas Table
 uses probabilities. Supported patterns are `iid`, `heldout`, `correlated`,
 `repeated`, `xorshift-v1` (also `divergent`), `coherent` and `legacy`.
 The historical grid and Table use different random streams.
+
+### Bulk sampling
+
+Use `sampler.fill(Span(values), offset=i)` to overwrite a mutable FP32
+or FP64 slice starting at flat sample index `i`. This offset counts
+elements. The table API above uses rows. Slices may start and end inside
+a row. Each element equals `sampler.sample[dtype](i + j)`, including
+the missingness decision. For parallel generation, schedule disjoint
+mutable slices with the corresponding flat offsets, keep the sampler
+unchanged and join the workers before consuming the storage. The library
+has no thread pool or accelerator dependency.
+
+`pixi run --locked bench-grid` times single-thread generation into
+preallocated buffers. It varies the starting index, alternates the order
+of scalar and bulk fills and compares every bit after each repetition.
+Each output line gives type, missing percent, trial, elements, scalar
+seconds and bulk seconds. One warm-up is excluded.
+
+On a Ryzen 9 5950X using Mojo 1.3.0 and four UInt64 SIMD lanes, 2,097,152
+`iid` values gave the following medians in ms over seven trials. Parentheses
+give the sample standard deviation. Measurements include generation only.
+
+| Precision | Missing | Scalar ms | Bulk ms | Speedup |
+|---|---:|---:|---:|---:|
+| FP32 | 0% | 8.622 (0.042) | 2.036 (0.012) | 4.23× |
+| FP64 | 0% | 9.960 (0.030) | 2.136 (0.017) | 4.66× |
+| FP32 | 10% | 12.669 (0.018) | 4.929 (0.038) | 2.57× |
+| FP64 | 10% | 13.452 (0.062) | 4.774 (0.014) | 2.82× |
+
+The bulk path uses native-width unsigned counter arithmetic for `iid`.
+The other historical patterns retain their scalar definitions.

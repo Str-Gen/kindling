@@ -1,5 +1,7 @@
 """Reproducible grid streams, including archived Pyre v1 and v2 inputs."""
-from std.math import nan
+from std.builtin.simd_length import SIMDLength
+from std.math import iota, nan
+from std.sys import simd_width_of
 
 
 def mix(value: UInt32) -> UInt32:
@@ -10,7 +12,9 @@ def mix(value: UInt32) -> UInt32:
     return x
 
 
-def _mix64(var x: UInt64) -> UInt64:
+def _mix64[
+    width: SIMDLength, //
+](var x: SIMD[DType.uint64, width]) -> SIMD[DType.uint64, width]:
     x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9
     x = (x ^ (x >> 27)) * 0x94D049BB133111EB
     return x ^ (x >> 31)
@@ -73,7 +77,7 @@ struct Sampler(Copyable, Movable):
             return Scalar[dtype](Float64(Int(old % 4096) - 2048) / 1024)
 
         if self.pattern == "repeated":
-            i = i // (8 * self.features) * self.features + i % self.features
+            i = i // self.features // 8 * self.features + i % self.features
         var counter = UInt64(i) * 4
         if (
             self.missing > 0
@@ -92,3 +96,45 @@ struct Sampler(Copyable, Movable):
                 Float32(Float64(h >> 11) / 2251799813685248.0 - 2)
             )
         return Scalar[dtype](Float64(Int(h >> 52) - 2048) / 1024)
+
+    def fill[
+        dtype: DType, //
+    ](self, dst: Span[mut=True, Scalar[dtype], _], *, offset: Int = 0) raises:
+        """Write samples at flat indices [offset, offset + len(dst)).
+
+        The caller owns the span. Independent slices may be filled concurrently
+        with their respective logical offsets, including non-row boundaries.
+        """
+        comptime assert dtype == .float32 or dtype == .float64
+        if offset < 0 or (len(dst) and offset > Int.max - (len(dst) - 1)):
+            raise Error("Invalid sample interval")
+        var i = 0
+        if self.pattern == "iid":
+            # Use the same unsigned counter arithmetic and high twelve bits
+            # as sample(). These dyadic fractions are exact in both formats.
+            comptime lanes = simd_width_of[DType.uint64]()
+            comptime step = UInt64(0x9E3779B97F4A7C15)
+            comptime vector = SIMD[DType.uint64, lanes]
+            var key = vector(self.key)
+            while i <= len(dst) - lanes:
+                var counter = iota[DType.uint64, lanes](UInt64(offset + i)) * 4
+                var bits = _mix64(key + counter * step)
+                var values = ((bits >> 52).cast[DType.int32]() - 2048).cast[
+                    dtype
+                ]() * (1.0 / 1024)
+                if self.missing:
+                    var mask = (_mix64(key + (counter + 3) * step) % 100).lt(
+                        UInt64(self.missing)
+                    )
+                    values = mask.select(
+                        SIMD[dtype, lanes](nan[dtype]()), values
+                    )
+                # SAFETY: i + lanes never exceeds the caller's span, and
+                # no alignment beyond that of a scalar is required.
+                dst.unsafe_ptr().unsafe_offset(i).unsafe_store[width=lanes](
+                    values
+                )
+                i += lanes
+        while i < len(dst):
+            dst[i] = self.sample[dtype](offset + i)
+            i += 1

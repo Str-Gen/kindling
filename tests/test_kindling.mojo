@@ -1,4 +1,5 @@
 from kindling import Column, Table, Sampler, shuffle_rows, suite
+from std.memory import bitcast
 from std.testing import TestSuite, assert_equal, assert_true, assert_raises
 
 
@@ -134,6 +135,49 @@ def test_grid() raises:
         assert_equal(
             grid.sample[.float32](i), repeated.sample[.float32](i + 32)
         )
+
+
+def grid_chunks[dtype: DType]() raises:
+    for pattern in [
+        "iid",
+        "legacy",
+        "coherent",
+        "divergent",
+        "xorshift-v1",
+        "correlated",
+        "repeated",
+        "heldout",
+    ]:
+        for missing in [0, 1, 50, 100]:
+            var sampler = Sampler.create(13, 0xFFFFFFFF, missing, pattern)
+            var output = List(length=1031, fill=Scalar[dtype](37))
+            sampler.fill(Span(output)[1:1])
+            sampler.fill(Span(output)[1:44], offset=7)
+            sampler.fill(Span(output)[44:1030], offset=50)
+            for i in range(1, 1030):
+                var expected = sampler.sample[dtype](6 + i)
+                comptime bits = DType.uint32 if dtype == DType.float32 else DType.uint64
+                assert_equal(bitcast[bits](output[i]), bitcast[bits](expected))
+            assert_equal(output[0], Scalar[dtype](37))
+            assert_equal(output[1030], Scalar[dtype](37))
+
+
+def test_grid_fill() raises:
+    grid_chunks[.float32]()
+    grid_chunks[.float64]()
+    var sampler = Sampler.create(17, 0, 1, "iid")
+    var dst = List(length=31, fill=Float32(0))
+    sampler.fill(Span(dst), offset=Int.max - 30)
+    for i in range(len(dst)):
+        var expected = sampler.sample[.float32](Int.max - 30 + i)
+        if expected != expected:
+            assert_true(dst[i] != dst[i])
+        else:
+            assert_equal(dst[i], expected)
+    with assert_raises():
+        sampler.fill(Span(dst), offset=-1)
+    with assert_raises():
+        sampler.fill(Span(dst), offset=Int.max - 29)
 
 
 def main() raises:
