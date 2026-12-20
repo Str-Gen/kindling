@@ -7,6 +7,11 @@ Mojo standard library.
 
 ## Run locally
 
+[CI](.github/workflows/ci.yml) tests the core and parallel MAX API from
+source and from precompiled modules on Linux x86-64. The `kindling-linux-64`
+artifact includes both modules, SHA256 checksums and the source commit.
+The parallel checks use the CPU target. Device tests require a GPU.
+
 ```sh
 pixi install --locked
 pixi run --locked test
