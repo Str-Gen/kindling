@@ -48,9 +48,7 @@ synchronous and holds no reference to the destination after return. If a
 consumer queues asynchronous reads, keep the buffer alive and wait for those
 reads to finish before refilling it.
 
-Pyre's benchmark adapter in `tools/gpu_samples.mojo` exposes
-`fill_table(x, table, start=...)` for a contiguous NuMojo NDArray. Choose the
-model's physical precision and feature order. Integer and Boolean features
+Choose your model's physical precision and feature order. Integer and Boolean features
 are encoded numerically. A sparse workload still occupies dense storage.
 
 ## Controls
@@ -100,8 +98,8 @@ timing and result aggregation belong to consumers.
 
 ## Historical grids
 
-`Sampler.create(width, seed, missing_percent, pattern)` preserves Pyre's
-existing streams. Call `sampler.sample[.float32](flat_index)` for a single
+`Sampler.create(width, seed, missing_percent, pattern)` preserves
+the original grid streams. Call `sampler.sample[.float32](flat_index)` for a single
 row-major element. Here missingness uses integer percentages, whereas Table
 uses probabilities. Supported patterns are `iid`, `heldout`, `correlated`,
 `repeated`, `xorshift-v1` (also `divergent`), `coherent` and `legacy`.

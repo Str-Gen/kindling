@@ -1,4 +1,4 @@
-"""Reproducible grid streams, including archived Pyre v1 and v2 inputs."""
+"""Reproducible grid streams, including archived v1 and v2 inputs."""
 from std.builtin.simd_length import SIMDLength
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.memory import MutOpaquePointer
