@@ -225,3 +225,7 @@ pixi run --locked mojo build --emit object -I src --target-accelerator=none \
 pixi run --locked -e gpu mojo build --emit object -I src --target-accelerator=gfx942 \
     tests/test_gpu.mojo -o build/gpu.o
 ```
+
+## License
+
+Kindling is licensed under [Apache-2.0](LICENSE).
